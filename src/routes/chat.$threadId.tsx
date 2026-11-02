@@ -59,9 +59,10 @@ function ChatPage() {
             key={threadId}
             threadId={threadId}
             initialMessages={messagesQuery.data}
-            onSaved={() => {
+            onSaved={(finished) => {
               qc.invalidateQueries({ queryKey: ["threads"] });
-              qc.setQueryData(["messages", threadId], undefined);
+              // Keep the reply that was just written on screen instead of reloading the page's copy.
+              qc.setQueryData(["messages", threadId], finished);
             }}
           />
         ) : (

@@ -28,6 +28,33 @@ const SUGGESTIONS = [
   "Donne-moi une recette rapide et saine",
 ];
 
+// The thinking block the reader should see: the latest one that actually has words.
+function liveReasoningIndex(message: UIMessage) {
+  return message.parts.reduce(
+    (acc, part, i) =>
+      part.type === "reasoning" && typeof part.text === "string" && part.text.trim() !== "" ? i : acc,
+    -1,
+  );
+}
+
+function hasAnswer(message: UIMessage) {
+  return message.parts.some(
+    (part) => part.type === "text" && typeof part.text === "string" && part.text.trim() !== "",
+  );
+}
+
+// A reply only has something to show once it has an answer or a thinking block with words.
+function hasVisibleOutput(message?: UIMessage) {
+  if (!message) return false;
+  return hasAnswer(message) || liveReasoningIndex(message) >= 0;
+}
+
+function thinkingMessage(isStreaming: boolean, duration?: number) {
+  if (isStreaming) return <Shimmer duration={1}>Réflexion en cours…</Shimmer>;
+  if (duration === undefined) return <p>Réflexion de Braise</p>;
+  return <p>Braise a réfléchi {duration} s</p>;
+}
+
 export function ChatWindow({
   threadId,
   initialMessages,
@@ -35,7 +62,7 @@ export function ChatWindow({
 }: {
   threadId: string;
   initialMessages: UIMessage[];
-  onSaved: () => void;
+  onSaved: (messages: UIMessage[]) => void;
 }) {
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const transport = useMemo(
@@ -57,7 +84,7 @@ export function ChatWindow({
     messages: initialMessages,
     transport,
     onError: (err) => toast.error(err.message || "Erreur réseau"),
-    onFinish: () => onSaved(),
+    onFinish: ({ messages: finished }) => onSaved(finished),
   });
 
   const busy = status === "submitted" || status === "streaming";
@@ -73,6 +100,7 @@ export function ChatWindow({
 
   const handleSubmit = (msg: PromptInputMessage) => send(msg.text ?? "");
   const last = messages[messages.length - 1];
+  const waiting = busy && (last?.role === "assistant" ? !hasVisibleOutput(last) : true);
 
   return (
     <div className="flex h-full flex-col">
@@ -97,37 +125,42 @@ export function ChatWindow({
               </div>
             </ConversationEmptyState>
           ) : (
-            messages.map((m) => (
-              <Message key={m.id} from={m.role}>
-                <MessageContent>
-                  {m.parts.map((part, i) => {
-                    if (part.type === "text") {
-                      return m.role === "assistant" ? (
-                        <MessageResponse key={i}>{part.text}</MessageResponse>
-                      ) : (
-                        <p key={i} className="whitespace-pre-wrap">
-                          {part.text}
-                        </p>
-                      );
-                    }
-                    if (part.type === "reasoning" && part.text) {
-                      return (
-                        <Reasoning
-                          key={i}
-                          isStreaming={status === "streaming" && m.id === last?.id && i === m.parts.length - 1}
-                        >
-                          <ReasoningTrigger />
-                          <ReasoningContent>{part.text}</ReasoningContent>
-                        </Reasoning>
-                      );
-                    }
-                    return null;
-                  })}
-                </MessageContent>
-              </Message>
-            ))
+            messages.map((m) => {
+              // Only the latest thinking block is shown, so the reply doesn't pile up.
+              const reasoningIndex = liveReasoningIndex(m);
+              const answerStarted = hasAnswer(m);
+              return (
+                <Message key={m.id} from={m.role}>
+                  <MessageContent>
+                    {m.parts.map((part, i) => {
+                      if (part.type === "text") {
+                        return m.role === "assistant" ? (
+                          <MessageResponse key={i}>{part.text}</MessageResponse>
+                        ) : (
+                          <p key={i} className="whitespace-pre-wrap">
+                            {part.text}
+                          </p>
+                        );
+                      }
+                      if (part.type === "reasoning" && part.text && i === reasoningIndex) {
+                        return (
+                          <Reasoning
+                            key={i}
+                            isStreaming={busy && m.id === last?.id && !answerStarted && i === reasoningIndex}
+                          >
+                            <ReasoningTrigger getThinkingMessage={thinkingMessage} />
+                            <ReasoningContent>{part.text}</ReasoningContent>
+                          </Reasoning>
+                        );
+                      }
+                      return null;
+                    })}
+                  </MessageContent>
+                </Message>
+              );
+            })
           )}
-          {status === "submitted" && (
+          {waiting && (
             <Message from="assistant">
               <MessageContent>
                 <Shimmer>Réflexion en cours…</Shimmer>
