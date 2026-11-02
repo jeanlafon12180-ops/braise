@@ -17,8 +17,8 @@ function json(status: number, error: string) {
 }
 
 function userClient(token: string) {
-  const url = process.env.SUPABASE_URL!;
-  const key = process.env.SUPABASE_PUBLISHABLE_KEY!;
+  const url = process.env['SUPABASE_URL']!;
+  const key = process.env['SUPABASE_PUBLISHABLE_KEY']!;
   return createClient<Database>(url, key, {
     global: {
       fetch: (input, init) => {
@@ -42,7 +42,7 @@ function titleFrom(message: UIMessage | undefined) {
 }
 
 export async function handleChat(request: Request) {
-  const apiKey = process.env.LOVABLE_API_KEY;
+  const apiKey = process.env['LOVABLE_API_KEY'];
   if (!apiKey) return json(500, "Le service IA n'est pas configuré.");
 
   const token = request.headers.get("authorization")?.replace(/^Bearer /, "");
@@ -113,7 +113,8 @@ export async function handleChat(request: Request) {
       const assistant = finalMessages[finalMessages.length - 1];
       const rows = [lastUser, assistant?.role === "assistant" ? assistant : undefined]
         .filter((m): m is UIMessage => !!m)
-        .map((m) => ({
+        .map((m, i) => ({
+          created_at: new Date(Date.now() + i).toISOString(),
           thread_id: threadId,
           user_id: userId,
           sdk_id: m.id,
