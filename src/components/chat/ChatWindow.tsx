@@ -119,35 +119,42 @@ export function ChatWindow({
               </div>
             </ConversationEmptyState>
           ) : (
-            messages.map((m) => (
-              <Message key={m.id} from={m.role}>
-                <MessageContent>
-                  {m.parts.map((part, i) => {
-                    if (part.type === "text") {
-                      return m.role === "assistant" ? (
-                        <MessageResponse key={i}>{part.text}</MessageResponse>
-                      ) : (
-                        <p key={i} className="whitespace-pre-wrap">
-                          {part.text}
-                        </p>
-                      );
-                    }
-                    if (part.type === "reasoning" && part.text) {
-                      return (
-                        <Reasoning
-                          key={i}
-                          isStreaming={busy && m.id === last?.id && i === lastReasoningIndex}
-                        >
-                          <ReasoningTrigger getThinkingMessage={thinkingMessage} />
-                          <ReasoningContent>{part.text}</ReasoningContent>
-                        </Reasoning>
-                      );
-                    }
-                    return null;
-                  })}
-                </MessageContent>
-              </Message>
-            ))
+            messages.map((m) => {
+              // Only the most recent thinking block is shown, so the reply doesn't pile up.
+              const reasoningIndex = m.parts.reduce((acc, p, i) => (p.type === "reasoning" ? i : acc), -1);
+              const answerStarted = m.parts.some(
+                (p) => p.type === "text" && typeof p.text === "string" && p.text.trim() !== "",
+              );
+              return (
+                <Message key={m.id} from={m.role}>
+                  <MessageContent>
+                    {m.parts.map((part, i) => {
+                      if (part.type === "text") {
+                        return m.role === "assistant" ? (
+                          <MessageResponse key={i}>{part.text}</MessageResponse>
+                        ) : (
+                          <p key={i} className="whitespace-pre-wrap">
+                            {part.text}
+                          </p>
+                        );
+                      }
+                      if (part.type === "reasoning" && part.text && i === reasoningIndex) {
+                        return (
+                          <Reasoning
+                            key={i}
+                            isStreaming={busy && m.id === last?.id && !answerStarted && i === reasoningIndex}
+                          >
+                            <ReasoningTrigger getThinkingMessage={thinkingMessage} />
+                            <ReasoningContent>{part.text}</ReasoningContent>
+                          </Reasoning>
+                        );
+                      }
+                      return null;
+                    })}
+                  </MessageContent>
+                </Message>
+              );
+            })
           )}
           {waiting && (
             <Message from="assistant">
