@@ -90,10 +90,6 @@ export function ChatWindow({
 
   const handleSubmit = (msg: PromptInputMessage) => send(msg.text ?? "");
   const last = messages[messages.length - 1];
-  // The thinking panel belongs to the reply being written, so it stays open until that reply ends.
-  const lastReasoningIndex = last
-    ? last.parts.reduce((acc, part, i) => (part.type === "reasoning" ? i : acc), -1)
-    : -1;
   const waiting = busy && (last?.role === "assistant" ? !hasVisibleOutput(last) : true);
 
   return (
