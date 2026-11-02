@@ -28,15 +28,25 @@ const SUGGESTIONS = [
   "Donne-moi une recette rapide et saine",
 ];
 
-// A reply only has something to show once the model has produced reasoning or text.
+// The thinking block the reader should see: the latest one that actually has words.
+function liveReasoningIndex(message: UIMessage) {
+  return message.parts.reduce(
+    (acc, part, i) =>
+      part.type === "reasoning" && typeof part.text === "string" && part.text.trim() !== "" ? i : acc,
+    -1,
+  );
+}
+
+function hasAnswer(message: UIMessage) {
+  return message.parts.some(
+    (part) => part.type === "text" && typeof part.text === "string" && part.text.trim() !== "",
+  );
+}
+
+// A reply only has something to show once it has an answer or a thinking block with words.
 function hasVisibleOutput(message?: UIMessage) {
   if (!message) return false;
-  return message.parts.some(
-    (part) =>
-      (part.type === "text" || part.type === "reasoning") &&
-      typeof part.text === "string" &&
-      part.text.trim() !== "",
-  );
+  return hasAnswer(message) || liveReasoningIndex(message) >= 0;
 }
 
 function thinkingMessage(isStreaming: boolean, duration?: number) {
@@ -116,11 +126,9 @@ export function ChatWindow({
             </ConversationEmptyState>
           ) : (
             messages.map((m) => {
-              // Only the most recent thinking block is shown, so the reply doesn't pile up.
-              const reasoningIndex = m.parts.reduce((acc, p, i) => (p.type === "reasoning" ? i : acc), -1);
-              const answerStarted = m.parts.some(
-                (p) => p.type === "text" && typeof p.text === "string" && p.text.trim() !== "",
-              );
+              // Only the latest thinking block is shown, so the reply doesn't pile up.
+              const reasoningIndex = liveReasoningIndex(m);
+              const answerStarted = hasAnswer(m);
               return (
                 <Message key={m.id} from={m.role}>
                   <MessageContent>
