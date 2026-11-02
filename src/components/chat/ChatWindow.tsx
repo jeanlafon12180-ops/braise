@@ -28,6 +28,23 @@ const SUGGESTIONS = [
   "Donne-moi une recette rapide et saine",
 ];
 
+// A reply only has something to show once the model has produced reasoning or text.
+function hasVisibleOutput(message?: UIMessage) {
+  if (!message) return false;
+  return message.parts.some(
+    (part) =>
+      (part.type === "text" || part.type === "reasoning") &&
+      typeof part.text === "string" &&
+      part.text.trim() !== "",
+  );
+}
+
+function thinkingMessage(isStreaming: boolean, duration?: number) {
+  if (isStreaming) return <Shimmer duration={1}>Réflexion en cours…</Shimmer>;
+  if (duration === undefined) return <p>Réflexion de Braise</p>;
+  return <p>Braise a réfléchi {duration} s</p>;
+}
+
 export function ChatWindow({
   threadId,
   initialMessages,
@@ -35,7 +52,7 @@ export function ChatWindow({
 }: {
   threadId: string;
   initialMessages: UIMessage[];
-  onSaved: () => void;
+  onSaved: (messages: UIMessage[]) => void;
 }) {
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const transport = useMemo(
@@ -57,7 +74,7 @@ export function ChatWindow({
     messages: initialMessages,
     transport,
     onError: (err) => toast.error(err.message || "Erreur réseau"),
-    onFinish: () => onSaved(),
+    onFinish: ({ messages: finished }) => onSaved(finished),
   });
 
   const busy = status === "submitted" || status === "streaming";
@@ -73,6 +90,11 @@ export function ChatWindow({
 
   const handleSubmit = (msg: PromptInputMessage) => send(msg.text ?? "");
   const last = messages[messages.length - 1];
+  // The thinking panel belongs to the reply being written, so it stays open until that reply ends.
+  const lastReasoningIndex = last
+    ? last.parts.reduce((acc, part, i) => (part.type === "reasoning" ? i : acc), -1)
+    : -1;
+  const waiting = busy && (last?.role === "assistant" ? !hasVisibleOutput(last) : true);
 
   return (
     <div className="flex h-full flex-col">
@@ -114,9 +136,9 @@ export function ChatWindow({
                       return (
                         <Reasoning
                           key={i}
-                          isStreaming={status === "streaming" && m.id === last?.id && i === m.parts.length - 1}
+                          isStreaming={busy && m.id === last?.id && i === lastReasoningIndex}
                         >
-                          <ReasoningTrigger />
+                          <ReasoningTrigger getThinkingMessage={thinkingMessage} />
                           <ReasoningContent>{part.text}</ReasoningContent>
                         </Reasoning>
                       );
@@ -127,7 +149,7 @@ export function ChatWindow({
               </Message>
             ))
           )}
-          {status === "submitted" && (
+          {waiting && (
             <Message from="assistant">
               <MessageContent>
                 <Shimmer>Réflexion en cours…</Shimmer>
