@@ -113,7 +113,8 @@ export async function handleChat(request: Request) {
       const assistant = finalMessages[finalMessages.length - 1];
       const rows = [lastUser, assistant?.role === "assistant" ? assistant : undefined]
         .filter((m): m is UIMessage => !!m)
-        .map((m) => ({
+        .map((m, i) => ({
+          created_at: new Date(Date.now() + i).toISOString(),
           thread_id: threadId,
           user_id: userId,
           sdk_id: m.id,
