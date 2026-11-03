@@ -30,6 +30,6 @@ describe("reprendre une réponse arrêtée", () => {
   it("garde la demande de reprise pour le modèle", () => {
     const messages = [user("m1", "bonjour"), user("m2", RESUME_TEXT, { hidden: true })];
     expect(lastVisibleUserMessage(messages)?.id).toBe("m1");
-    expect(messages[messages.length - 1].parts[0]).toEqual({ type: "text", text: RESUME_TEXT });
+    expect(messages.at(-1)?.parts[0]).toEqual({ type: "text", text: RESUME_TEXT });
   });
 });
