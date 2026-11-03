@@ -1,6 +1,6 @@
 import { useChat } from "@ai-sdk/react";
 import { DefaultChatTransport, type UIMessage } from "ai";
-import { useEffect, useMemo, useRef } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import {
@@ -80,6 +80,7 @@ export function ChatWindow({
   );
 
   const stopSavedRef = useRef(false);
+  const [stoppedId, setStoppedId] = useState<string | null>(null);
   const { messages, sendMessage, status, stop } = useChat({
     id: threadId,
     messages: initialMessages,
@@ -88,6 +89,7 @@ export function ChatWindow({
     onFinish: async ({ message, messages: finished, isAbort }) => {
       if (isAbort && !stopSavedRef.current) {
         stopSavedRef.current = true;
+        if (message?.role === "assistant") setStoppedId(message.id);
         const { data } = await supabase.auth.getUser();
         const userId = data.user?.id;
         const lastUser = [...finished].reverse().find((m) => m.role === "user");
@@ -127,6 +129,7 @@ export function ChatWindow({
   }, [status]);
 
   const busy = status === "submitted" || status === "streaming";
+  const last = messages[messages.length - 1];
 
   useEffect(() => {
     if (!busy) textareaRef.current?.focus();
@@ -137,8 +140,18 @@ export function ChatWindow({
     sendMessage({ text });
   }
 
+  const lastStopped =
+    !busy &&
+    last?.role === "assistant" &&
+    (last.id === stoppedId ||
+      last.parts.some((p) => p.type === "text" && p.text.trimEnd().endsWith("_Arrêté._")));
+
+  function resume() {
+    setStoppedId(null);
+    sendMessage({ text: "Continue ta réponse exactement là où tu t'es arrêté, sans répéter ce qui a déjà été écrit." });
+  }
+
   const handleSubmit = (msg: PromptInputMessage) => send(msg.text ?? "");
-  const last = messages[messages.length - 1];
   const waiting = busy && (last?.role === "assistant" ? !hasVisibleOutput(last) : true);
 
   return (
@@ -198,6 +211,17 @@ export function ChatWindow({
                 </Message>
               );
             })
+          )}
+          {lastStopped && (
+            <div className="flex justify-start">
+              <button
+                type="button"
+                onClick={resume}
+                className="rounded-full border bg-card px-4 py-1.5 text-sm text-card-foreground transition hover:border-primary hover:bg-accent"
+              >
+                ▶ Reprendre la réponse
+              </button>
+            </div>
           )}
           {waiting && (
             <Message from="assistant">
