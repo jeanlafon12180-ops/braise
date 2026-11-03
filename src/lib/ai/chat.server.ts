@@ -108,7 +108,9 @@ export async function handleChat(request: Request) {
       if (status === 402) return "Crédits IA épuisés. Ajoutez des crédits à votre espace de travail.";
       return "Une erreur est survenue pendant la génération.";
     },
-    onFinish: async ({ messages: finalMessages }) => {
+    onFinish: async ({ messages: finalMessages, isAborted }) => {
+      // Stopped replies are saved by the browser (the server may be torn down).
+      if (isAborted) return;
       const lastUser = [...messages].reverse().find((m) => m.role === "user");
       const assistant = finalMessages[finalMessages.length - 1];
       const rows = [lastUser, assistant?.role === "assistant" ? assistant : undefined]
