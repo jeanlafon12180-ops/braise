@@ -79,13 +79,52 @@ export function ChatWindow({
     [threadId],
   );
 
+  const stopSavedRef = useRef(false);
   const { messages, sendMessage, status, stop } = useChat({
     id: threadId,
     messages: initialMessages,
     transport,
     onError: (err) => toast.error(err.message || "Erreur réseau"),
-    onFinish: ({ messages: finished }) => onSaved(finished),
+    onFinish: async ({ message, messages: finished, isAbort }) => {
+      if (isAbort && !stopSavedRef.current) {
+        stopSavedRef.current = true;
+        const { data } = await supabase.auth.getUser();
+        const userId = data.user?.id;
+        const lastUser = [...finished].reverse().find((m) => m.role === "user");
+        if (userId) {
+          const parts = (message?.parts ?? []).map((p) => ({ ...p })) as UIMessage["parts"];
+          let lastText = -1;
+          parts.forEach((p, i) => p.type === "text" && (lastText = i));
+          if (lastText >= 0) {
+            const t = parts[lastText] as { type: "text"; text: string };
+            t.text = `${t.text}\n\n_Arrêté._`;
+          } else {
+            parts.push({ type: "text", text: "_Arrêté._" } as never);
+          }
+          const now = Date.now();
+          const rows = [
+            ...(lastUser ? [{ m: lastUser, parts: lastUser.parts }] : []),
+            ...(message?.role === "assistant" ? [{ m: message, parts }] : []),
+          ].map(({ m, parts: p }, i) => ({
+            created_at: new Date(now + i).toISOString(),
+            thread_id: threadId,
+            user_id: userId,
+            sdk_id: m.id,
+            role: m.role,
+            parts: p as never,
+          }));
+          const { error } = await supabase.from("messages").upsert(rows, { onConflict: "thread_id,sdk_id" });
+          if (error) console.error("Failed to save stopped reply", error);
+          await supabase.from("threads").update({ updated_at: new Date().toISOString() }).eq("id", threadId);
+        }
+      }
+      onSaved(finished);
+    },
   });
+
+  useEffect(() => {
+    if (status === "submitted" || status === "streaming") stopSavedRef.current = false;
+  }, [status]);
 
   const busy = status === "submitted" || status === "streaming";
 
