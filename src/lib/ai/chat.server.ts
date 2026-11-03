@@ -1,6 +1,7 @@
 import { createOpenAI } from "@ai-sdk/openai";
 import { createClient } from "@supabase/supabase-js";
 import { convertToModelMessages, streamText, type UIMessage } from "ai";
+import { isHiddenMessage } from "./message-meta";
 import type { Database, Json } from "@/integrations/supabase/types";
 import {
   createLovableAiGatewayRunIdFetch,
@@ -111,7 +112,7 @@ export async function handleChat(request: Request) {
     onFinish: async ({ messages: finalMessages, isAborted }) => {
       // Stopped replies are saved by the browser (the server may be torn down).
       if (isAborted) return;
-      const lastUser = [...messages].reverse().find((m) => m.role === "user");
+      const lastUser = [...messages].reverse().find((m) => m.role === "user" && !isHiddenMessage(m));
       const assistant = finalMessages[finalMessages.length - 1];
       const rows = [lastUser, assistant?.role === "assistant" ? assistant : undefined]
         .filter((m): m is UIMessage => !!m)
@@ -128,7 +129,7 @@ export async function handleChat(request: Request) {
 
       const update: { updated_at: string; title?: string } = { updated_at: new Date().toISOString() };
       if (thread.title === "Nouvelle discussion") {
-        const title = titleFrom(messages.find((m) => m.role === "user"));
+        const title = titleFrom(messages.find((m) => m.role === "user" && !isHiddenMessage(m)));
         if (title) update.title = title;
       }
       const { error: tErr } = await supabase.from("threads").update(update).eq("id", threadId);

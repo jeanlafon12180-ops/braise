@@ -3,6 +3,7 @@ import { DefaultChatTransport, type UIMessage } from "ai";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
+import { RESUME_TEXT, isHiddenMessage, lastVisibleUserMessage } from "@/lib/ai/message-meta";
 import {
   Conversation,
   ConversationContent,
@@ -92,7 +93,7 @@ export function ChatWindow({
         if (message?.role === "assistant") setStoppedId(message.id);
         const { data } = await supabase.auth.getUser();
         const userId = data.user?.id;
-        const lastUser = [...finished].reverse().find((m) => m.role === "user");
+        const lastUser = lastVisibleUserMessage(finished);
         if (userId) {
           const parts = (message?.parts ?? []).map((p) => ({ ...p })) as UIMessage["parts"];
           let lastText = -1;
@@ -148,7 +149,7 @@ export function ChatWindow({
 
   function resume() {
     setStoppedId(null);
-    sendMessage({ text: "Continue ta réponse exactement là où tu t'es arrêté, sans répéter ce qui a déjà été écrit." });
+    sendMessage({ text: RESUME_TEXT, metadata: { hidden: true } });
   }
 
   const handleSubmit = (msg: PromptInputMessage) => send(msg.text ?? "");
@@ -177,7 +178,7 @@ export function ChatWindow({
               </div>
             </ConversationEmptyState>
           ) : (
-            messages.map((m) => {
+            messages.filter((m) => !isHiddenMessage(m)).map((m) => {
               // Only the latest thinking block is shown, so the reply doesn't pile up.
               const reasoningIndex = liveReasoningIndex(m);
               const answerStarted = hasAnswer(m);
