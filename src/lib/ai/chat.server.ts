@@ -122,7 +122,7 @@ export async function handleChat(request: Request) {
           user_id: userId,
           sdk_id: m.id,
           role: m.role,
-          parts: m.parts as unknown as Json,
+          parts: m.parts as unknown as NonNullable<Json>,
         }));
       const { error } = await supabase.from("messages").upsert(rows, { onConflict: "thread_id,sdk_id" });
       if (error) console.error("Failed to save messages", error);

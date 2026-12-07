@@ -178,12 +178,12 @@ export function ChatWindow({
               </div>
             </ConversationEmptyState>
           ) : (
-            messages.filter((m) => !isHiddenMessage(m)).map((m) => {
+            mergeResumed(messages.filter((m) => !isHiddenMessage(m))).map((m) => {
               // Only the latest thinking block is shown, so the reply doesn't pile up.
               const reasoningIndex = liveReasoningIndex(m);
               const answerStarted = hasAnswer(m);
               return (
-                <Message key={m.id} from={m.role}>
+                <Message key={m.key} from={m.role}>
                   <MessageContent>
                     {m.parts.map((part, i) => {
                       if (part.type === "text") {
@@ -248,4 +248,23 @@ export function ChatWindow({
       </div>
     </div>
   );
+}
+
+const STOP_MARK = /\s*_Arrêté\._\s*$/;
+
+// Joins a stopped reply and its continuation into a single visible block.
+function mergeResumed(list: UIMessage[]) {
+  const out: (UIMessage & { key: string })[] = [];
+  for (const m of list) {
+    const prev = out[out.length - 1];
+    if (prev && prev.role === "assistant" && m.role === "assistant") {
+      const parts = prev.parts.map((p) =>
+        p.type === "text" ? { ...p, text: p.text.replace(STOP_MARK, "") } : p,
+      );
+      out[out.length - 1] = { ...m, key: prev.key, parts: [...parts, ...m.parts] };
+    } else {
+      out.push({ ...m, key: m.id });
+    }
+  }
+  return out;
 }
